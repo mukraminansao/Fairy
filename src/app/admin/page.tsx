@@ -2,6 +2,7 @@ import { BackLink } from "../back-link";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { adminProducts } from "@/server/admin";
+import { ApiError } from "@/server/api";
 import { currentUser } from "@/server/auth";
 import { Header } from "../header";
 import styles from "../account/account.module.css";
@@ -15,7 +16,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   if (!user) redirect("/account");
   if (user.role === "CUSTOMER") notFound();
   const cursor = (await searchParams).cursor;
-  const { results, nextCursor } = await adminProducts(20, cursor);
+  const page = await adminProducts(20, typeof cursor === "string" ? cursor : undefined).catch((error: unknown) => {
+    // A stale or malformed ?cursor= used to crash the page; start again from the first page instead.
+    if (error instanceof ApiError && error.code === "INVALID_CURSOR") return null;
+    throw error;
+  });
+  if (!page) redirect("/admin");
+  const { results, nextCursor } = page;
   return <>
     <Header active="" query="" />
     <main id="main" className={styles.page}>

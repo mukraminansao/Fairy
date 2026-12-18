@@ -5,8 +5,9 @@ export async function accountRequest<T>(path: string, method = "GET", body?: unk
   });
   if (response.ok && method !== "GET") window.dispatchEvent(new Event("fairy-account-change"));
   if (response.status === 204) return undefined as T;
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error?.message ?? "We couldn't update your account.");
+  // A proxy or crash page can answer with HTML; fall back to the generic message instead of a JSON parse error.
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload) throw new Error(payload?.error?.message ?? "We couldn't update your account.");
   return payload.data as T;
 }
 
