@@ -1,5 +1,5 @@
 import * as admin from "@/server/admin";
-import { ApiError, data, failure, identifier, jsonBody, notFound, pagination, sameOrigin } from "@/server/api";
+import { ApiError, data, failure, identifier, jsonBody, noContent, notFound, pagination, sameOrigin } from "@/server/api";
 import { currentUser } from "@/server/auth";
 import * as catalog from "@/server/catalog";
 import * as commerce from "@/server/commerce";
@@ -43,30 +43,34 @@ async function handle(request: Request, context: Context) {
         const { quantity, variantId } = commerce.restoreCartOption.parse(await body());
         return data(await commerce.putCartItem(user.id, variantId, quantity, true));
       }
-      if (id === "look" && !action && method === "GET") return data(await commerce.quoteLook(user.id, commerce.reviewKeys.parse(new URL(request.url).searchParams.getAll("option"))));
+      if (id === "look" && !action && method === "GET") {
+        return data(await commerce.quoteLook(user.id, commerce.reviewKeys.parse(query.getAll("option"))));
+      }
       if (id === "look" && !action && method === "POST") return data(await commerce.addReviewedLook(user.id, commerce.reviewSelection.parse(await body()).keys), 201);
       if (id === "items" && action && !target) {
         if (method === "PUT") return data(await commerce.putCartItem(user.id, action, commerce.cartQuantity.parse(await body()).quantity));
         if (method === "POST") return data(await commerce.putCartItem(user.id, action, 1, true), 201);
         if (method === "PATCH") return data(await commerce.changeCartOption(user.id, action, commerce.replaceOption.parse(await body()).variantId));
-        if (method === "DELETE") { await commerce.deleteCartItem(user.id, action); return new Response(null, { status: 204 }); }
+        if (method === "DELETE") { await commerce.deleteCartItem(user.id, action); return noContent(); }
       }
     }
     if (resource === "wishlist" && !target) {
       if (!id && method === "GET") return data(await commerce.readWishlist(user.id));
       const productId = id === "items" ? action : action ? undefined : id;
       if (productId && method === "PUT") return data(await commerce.putWishlistItem(user.id, productId));
-      if (productId && method === "DELETE") { await commerce.deleteWishlistItem(user.id, productId); return new Response(null, { status: 204 }); }
+      if (productId && method === "DELETE") { await commerce.deleteWishlistItem(user.id, productId); return noContent(); }
     }
     if (resource === "looks" && !action) {
       if (!id && method === "GET") { const { limit, cursor } = paging(); return await commerce.looksResponse(user.id, limit, cursor); }
       if (!id && method === "POST") return data(await commerce.createLook(user.id, commerce.newLook.parse(await body())), 201);
       if (id && method === "GET") return data(await commerce.readLook(user.id, id));
       if (id && method === "PATCH") return data(await commerce.updateLook(user.id, id, commerce.editLook.parse(await body())));
-      if (id && method === "DELETE") { await commerce.deleteLook(user.id, id); return new Response(null, { status: 204 }); }
+      if (id && method === "DELETE") { await commerce.deleteLook(user.id, id); return noContent(); }
     }
     if (resource === "admin") {
-      if (user.role === "CUSTOMER" || (method !== "GET" || id === "audit") && user.role !== "ADMIN") {
+      // Customers never reach admin; staff may only read, and only admins see the audit log.
+      const adminOnly = method !== "GET" || id === "audit";
+      if (user.role === "CUSTOMER" || (adminOnly && user.role !== "ADMIN")) {
         throw new ApiError(403, "FORBIDDEN", "Your account does not have access to this action.");
       }
       if (id === "products") {

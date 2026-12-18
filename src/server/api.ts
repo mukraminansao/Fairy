@@ -18,6 +18,11 @@ export function data(value: unknown, status = 200, meta?: unknown) {
   return Response.json({ data: value, ...(meta ? { meta } : {}) }, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
+/** An empty 204 response for successful deletions. */
+export function noContent() {
+  return new Response(null, { status: 204 });
+}
+
 export function failure(error: unknown) {
   if (error instanceof ApiError) {
     return Response.json({ error: { code: error.code, message: error.message } }, { status: error.status });
@@ -45,6 +50,9 @@ export function sameOrigin(request: Request) {
   if (request.headers.get("origin") !== expected) throw new ApiError(403, "ORIGIN_REJECTED", "Use FAIRY from its own origin.");
 }
 
+const maxBodyBytes = 64 * 1024;
+
+/** Reads a JSON request body, rejecting other content types and bodies over 64 KiB. */
 export async function jsonBody(request: Request): Promise<unknown> {
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     throw new ApiError(400, "INVALID_JSON", "Send a JSON request body.");
@@ -58,7 +66,7 @@ export async function jsonBody(request: Request): Promise<unknown> {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 65536) {
+      if (size > maxBodyBytes) {
         await reader.cancel();
         throw new ApiError(413, "PAYLOAD_TOO_LARGE", "The request body is too large.");
       }
