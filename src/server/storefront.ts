@@ -1,7 +1,7 @@
 import "server-only";
 import type { LookSet } from "../app/look-sets";
 import { products } from "../app/catalog";
-import { availableProducts, publicProductInclude, toPublicProduct } from "./catalog";
+import { availableProducts, publicProductInclude, toPublicProduct, variantKey } from "./catalog";
 import { database, databaseConfigured } from "./database";
 
 const fixturePosition = new Map(products.map(({ id }, index) => [id, index]));
@@ -23,7 +23,7 @@ export async function shopProduct(slug: string) {
 
 export type StoreProduct = ReturnType<typeof toPublicProduct>;
 export function defaultVariant(product: StoreProduct) {
-  return product.variants.find(({ options }) => options && typeof options === "object" && !Array.isArray(options) && options.key === product.id) ?? product.variants[0];
+  return product.variants.find(({ options }) => variantKey(options) === product.id) ?? product.variants[0];
 }
 
 

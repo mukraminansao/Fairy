@@ -7,7 +7,7 @@ import { maxBrush, maxBrushPoints, maxStrokes, minBrush } from "../app/contour-s
 import { LookKind } from "../generated/prisma/enums";
 import { ApiError, data, identifier, notFound, pageOf } from "./api";
 import { database } from "./database";
-import { availableStock, publicProductInclude, toPublicProduct } from "./catalog";
+import { availableStock, publicProductInclude, toPublicProduct, variantKey } from "./catalog";
 
 type Tx = Prisma.TransactionClient;
 
@@ -253,8 +253,7 @@ async function validateLookItems(tx: Tx, items: z.infer<typeof lookItems>, kind:
       throw new ApiError(422, "INVALID_CONTOUR_PLACEMENT", "Contour placement applies only to contour products.");
     }
     if (config?.shadeId) {
-      const options = variant.options;
-      const key = options && typeof options === "object" && !Array.isArray(options) && typeof options.key === "string" ? options.key : "";
+      const key = variantKey(variant.options) ?? "";
       const valid = variant.productId === lipstickId ? (key.split(":")[1] ?? defaultShade.id) === config.shadeId
         : tryOnPalette(variant.productId)?.some(({ id }) => id === config.shadeId);
       if (!valid) throw new ApiError(422, "INVALID_SHADE", "The shade does not match the selected product and variant.");

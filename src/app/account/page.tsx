@@ -3,6 +3,7 @@ import { AuthError } from "next-auth";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { authenticationConfigured, currentUser, developmentSignInEnabled, oidcSignInEnabled, signIn, signOut } from "@/server/auth";
+import { variantKey } from "@/server/catalog";
 import { listLooks, readCart } from "@/server/commerce";
 import { database } from "@/server/database";
 import { Header } from "../header";
@@ -60,8 +61,10 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <AccountCollections
             cart={account[0]}
             looks={account[1].results.map(({ id, name, kind, items }) => ({ id, name, kind, items: items.map(({ productName, productId, variantId, configuration }) => ({ productName, productId, variantId, configuration })) }))}
-            variantIds={Object.fromEntries(account[2].flatMap(({ id, options }) =>
-              options && typeof options === "object" && !Array.isArray(options) && typeof options.key === "string" ? [[options.key, id]] : []))}
+            variantIds={Object.fromEntries(account[2].flatMap(({ id, options }) => {
+              const key = variantKey(options);
+              return key === undefined ? [] : [[key, id]];
+            }))}
           />
         </> : <>
           <p className={styles.intro}>Sign in to keep your bag and studio looks together. You can still browse and use the studios as a guest.</p>

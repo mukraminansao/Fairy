@@ -27,6 +27,12 @@ export function availableStock(inventory: { onHand: number; reserved: number } |
   return (inventory?.onHand ?? 0) - (inventory?.reserved ?? 0);
 }
 
+/** The catalog key stored in a variant's JSON options (e.g. "b-lipstick:rose"), if any. */
+export function variantKey(options: Prisma.JsonValue): string | undefined {
+  return options && typeof options === "object" && !Array.isArray(options) && typeof options.key === "string"
+    ? options.key : undefined;
+}
+
 export function toPublicProduct(row: PublicRow) {
   return {
     id: row.id, slug: row.slug, sku: row.sku, name: row.name, description: row.description,
