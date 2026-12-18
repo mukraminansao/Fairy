@@ -11,7 +11,6 @@ export function cameraPreviewEnabled() {
     ["tracker.js", "face_landmarker.task"].every((asset) => existsSync(join(cameraRuntimeDirectory(), asset)));
 }
 
-
 export function allowedCameraHost(host: string | null) {
   if (!host || !/^(?:[a-z\d.-]+|\[[a-f\d:]+\])(?::\d{1,5})?$/i.test(host)) return false;
   try {

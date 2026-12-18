@@ -26,7 +26,6 @@ export function defaultVariant(product: StoreProduct) {
   return product.variants.find(({ options }) => variantKey(options) === product.id) ?? product.variants[0];
 }
 
-
 export async function publishedLookSets(kind: "FASHION" | "BEAUTY", fixtures: readonly LookSet[]): Promise<readonly LookSet[]> {
   if (!databaseConfigured()) return fixtures;
   const rows = await database().scene.findMany({

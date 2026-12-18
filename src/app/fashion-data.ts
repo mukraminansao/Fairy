@@ -63,8 +63,6 @@ export function getFashionItem(id: string | null | undefined) {
     fashionItems.find((item) => item.productId === defaultPendant) ?? fashionItems[0];
 }
 
-
-
 const replacements: Record<string, readonly string[]> = {
   "f-rose-dress": ["f-jacket", "f-tee", "f-ivory-blouse", "f-pants", "f-taupe-skirt"],
   "f-taupe-skirt": ["f-pants", "f-rose-dress"],

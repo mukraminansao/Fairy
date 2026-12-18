@@ -16,4 +16,3 @@ export function readContourPlacement(value: unknown): ContourPlacement | undefin
   }));
 }
 
-
