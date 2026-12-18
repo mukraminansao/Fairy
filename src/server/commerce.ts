@@ -7,7 +7,7 @@ import { maxBrush, maxBrushPoints, maxStrokes, minBrush } from "../app/contour-s
 import { LookKind } from "../generated/prisma/enums";
 import { ApiError, data, identifier, notFound, pageOf } from "./api";
 import { database } from "./database";
-import { publicProductInclude, toPublicProduct } from "./catalog";
+import { availableStock, publicProductInclude, toPublicProduct } from "./catalog";
 
 type Tx = Prisma.TransactionClient;
 
@@ -28,16 +28,30 @@ export const replaceOption = z.object({ variantId: z.string().min(1).max(150) })
 export const cartQuantity = z.object({ quantity: z.number().int().min(1).max(20) }).strict();
 export const restoreCartOption = cartQuantity.extend({ variantId: z.string().min(1).max(150) });
 
+/** A cart line with its variant, stock, and the product's other active options (for the option picker). */
+const cartInclude = {
+  items: {
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    include: {
+      variant: {
+        include: {
+          inventory: true,
+          product: { include: { variants: { where: { isActive: true }, orderBy: { name: "asc" }, include: { inventory: true } } } },
+        },
+      },
+    },
+  },
+} satisfies Prisma.CartInclude;
+
 async function cartSnapshot(db: Tx, userId: string) {
   const cart = await db.cart.findUnique({
     where: { userId },
-    include: { items: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { variant: { include: { product: { include: { variants: { where: { isActive: true }, orderBy: { name: "asc" }, include: { inventory: true } } } }, inventory: true } } } } },
+    include: cartInclude,
   });
   const items = cart?.items.map(({ variant, quantity }) => {
-    const inventory = variant.inventory;
     const options = variant.product.status === "ACTIVE" ? variant.product.variants.map((option) => ({
       id: option.id, name: option.name, priceMinor: option.priceMinor,
-      capacity: Math.max(0, Math.min(20, (option.inventory?.onHand ?? 0) - (option.inventory?.reserved ?? 0))),
+      capacity: Math.max(0, Math.min(20, availableStock(option.inventory))),
     })) : [];
     return {
       options,
@@ -45,7 +59,7 @@ async function cartSnapshot(db: Tx, userId: string) {
       variantName: variant.name, quantity, unitPriceMinor: variant.priceMinor,
       currency: variant.currency, lineTotalMinor: variant.priceMinor * quantity,
       available: variant.isActive && variant.product.status === "ACTIVE" &&
-        Boolean(inventory && inventory.onHand - inventory.reserved >= quantity),
+        availableStock(variant.inventory) >= quantity,
     };
   }) ?? [];
   const currency = items[0]?.currency ?? "USD";
@@ -65,7 +79,7 @@ export async function putCartItem(userId: string, variantId: string, requestedQu
       where: { id: variantId, isActive: true, product: { status: "ACTIVE" } }, include: { inventory: true },
     });
     if (!variant) return notFound();
-    const stock = variant.inventory ? variant.inventory.onHand - variant.inventory.reserved : 0;
+    const stock = availableStock(variant.inventory);
     const cart = await tx.cart.upsert({ where: { userId }, update: {}, create: { userId } });
     const key = { cartId_variantId: { cartId: cart.id, variantId } };
     const previous = increment ? await tx.cartItem.findUnique({ where: key, select: { quantity: true } }) : null;
@@ -97,7 +111,7 @@ async function reviewOptions(tx: Tx, userId: string, keys: string[]) {
   return [...skuByKey].flatMap(([key, sku]) => {
     const variant = bySku.get(sku);
     if (!variant) return [];
-    const stock = (variant.inventory?.onHand ?? 0) - (variant.inventory?.reserved ?? 0);
+    const stock = availableStock(variant.inventory);
     return [{ key, variantId: variant.id, priceMinor: variant.priceMinor, currency: variant.currency,
       available: (quantities.get(variant.id) ?? 0) < Math.min(20, stock) && (!cart.items.length || cart.currency === variant.currency) }];
   });
@@ -139,7 +153,7 @@ export async function changeCartOption(userId: string, from: string, to: string)
     const key = { cartId_variantId: { cartId: current.cartId, variantId: to } };
     const existing = await tx.cartItem.findUnique({ where: key, select: { quantity: true } });
     const quantity = current.quantity + (existing?.quantity ?? 0);
-    const stock = (option.inventory?.onHand ?? 0) - (option.inventory?.reserved ?? 0);
+    const stock = availableStock(option.inventory);
     if (quantity > Math.min(20, stock)) {
       throw new ApiError(409, "INSUFFICIENT_STOCK", "That option does not have enough stock for this quantity.");
     }

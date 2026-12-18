@@ -1,16 +1,15 @@
 import "server-only";
 import type { LookSet } from "../app/look-sets";
 import { products } from "../app/catalog";
-import { publicProductInclude, toPublicProduct } from "./catalog";
+import { availableProducts, publicProductInclude, toPublicProduct } from "./catalog";
 import { database, databaseConfigured } from "./database";
 
 const fixturePosition = new Map(products.map(({ id }, index) => [id, index]));
-const active = { status: "ACTIVE", variants: { some: { isActive: true } } } as const;
 
 export async function shopCatalog() {
   if (!databaseConfigured()) return null;
   const rows = await database().product.findMany({
-    where: active, include: publicProductInclude, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    where: availableProducts, include: publicProductInclude, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
   rows.sort((a, b) => (fixturePosition.get(a.id) ?? Infinity) - (fixturePosition.get(b.id) ?? Infinity));
   return rows.map(toPublicProduct);
@@ -18,7 +17,7 @@ export async function shopCatalog() {
 
 export async function shopProduct(slug: string) {
   if (!databaseConfigured()) return undefined;
-  const row = await database().product.findFirst({ where: { slug, ...active }, include: publicProductInclude });
+  const row = await database().product.findFirst({ where: { slug, ...availableProducts }, include: publicProductInclude });
   return row ? toPublicProduct(row) : null;
 }
 
@@ -33,7 +32,7 @@ export async function publishedLookSets(kind: "FASHION" | "BEAUTY", fixtures: re
   const rows = await database().scene.findMany({
     where: { kind, isPublished: true, id: { in: fixtures.map(({ id }) => id) } },
     orderBy: [{ position: "asc" }, { id: "asc" }],
-    include: { hotspots: { where: { product: active }, orderBy: [{ position: "asc" }, { id: "asc" }] } },
+    include: { hotspots: { where: { product: availableProducts }, orderBy: [{ position: "asc" }, { id: "asc" }] } },
   });
   return rows.flatMap((row) => {
     const fixture = fixtures.find(({ id }) => id === row.id);

@@ -19,6 +19,14 @@ export const publicProductInclude = {
 
 type PublicRow = Prisma.ProductGetPayload<{ include: typeof publicProductInclude }>;
 
+/** Products shoppers may see: published, with at least one active variant. */
+export const availableProducts = { status: "ACTIVE", variants: { some: { isActive: true } } } as const;
+
+/** Units that can still be sold: on hand minus reserved, or 0 when no inventory row exists. */
+export function availableStock(inventory: { onHand: number; reserved: number } | null | undefined) {
+  return (inventory?.onHand ?? 0) - (inventory?.reserved ?? 0);
+}
+
 export function toPublicProduct(row: PublicRow) {
   return {
     id: row.id, slug: row.slug, sku: row.sku, name: row.name, description: row.description,
@@ -26,12 +34,10 @@ export function toPublicProduct(row: PublicRow) {
     details: row.details, demoOnly: row.demoOnly,
     images: row.images.map(({ path, alt }) => ({ path, alt })),
     variants: row.variants.map(({ id, sku, name, options, priceMinor, currency, inventory }) => ({
-      id, sku, name, options, priceMinor, currency, inStock: Boolean(inventory && inventory.onHand > inventory.reserved),
+      id, sku, name, options, priceMinor, currency, inStock: availableStock(inventory) > 0,
     })),
   };
 }
-
-const availableProducts = { status: "ACTIVE", variants: { some: { isActive: true } } } as const;
 
 export async function listProducts(query: z.infer<typeof productQuery>) {
   const words = query.q?.split(/\s+/).filter(Boolean) ?? [];
